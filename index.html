@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link rel="manifest" href="/manifest.json">
+	<meta name="theme-color" content="#1a73e8">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>アーティキュレートダンプ 制御比較シミュレータ (4画面分割 + 後進機能)</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #f0f0f0; 
+            color: #333; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        #global-controls {
+            height: 45px;
+            background-color: #e0e0e0;
+            border-bottom: 1px solid #ccc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            padding: 0 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            z-index: 20;
+        }
+
+        /* Controls styling */
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        select.global-select {
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #999;
+            font-size: 12px;
+            background: white;
+            cursor: pointer;
+        }
+
+        /* Gear Switch */
+        .gear-switch {
+            display: flex;
+            background: #cbd5e1;
+            border-radius: 4px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .gear-btn {
+            border: none;
+            padding: 6px 12px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 12px;
+            border-radius: 3px;
+            background: transparent;
+            color: #555;
+            transition: all 0.2s;
+        }
+        .gear-btn.active {
+            background: #fff;
+            color: #2563eb;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .gear-btn:hover:not(.active) {
+            background: rgba(255,255,255,0.5);
+        }
+
+        #simulation-grid {
+            flex: 1;
+            display: flex;
+            flex-direction: row; /* Columns */
+            height: calc(100vh - 45px);
+            position: relative;
+            z-index: 10;
+        }
+
+        .sim-row {
+            flex: 1;
+            display: flex;
+            flex-direction: row; /* Columns */
+            border-bottom: 1px solid #ccc;
+            overflow: hidden;
+        }
+        .sim-row:last-child {
+            border-bottom: none;
+        }
+
+        .sim-cell {
+            flex: 1;
+            position: relative;
+            border-right: 1px solid #ccc;
+            overflow: hidden;
+            background-color: #ffffff;
+        }
+        .sim-cell:last-child {
+            border-right: none;
+        }
+
+        canvas { 
+            display: block; 
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Toggle Button Style */
+        .panel-toggle-btn {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 100;
+            background: #2563eb; /* Blue for visibility */
+            color: white;
+            border: 1px solid #1d4ed8;
+            border-radius: 4px;
+            padding: 6px 12px;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            font-size: 11px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: background 0.2s;
+        }
+        .panel-toggle-btn:hover {
+            background: #1d4ed8;
+        }
+
+        /* Setting Panels (Moved to Body level) */
+        .ui-panel {
+            position: absolute;
+            top: 55px; /* Header + margin */
+            background: rgba(255, 255, 255, 0.98);
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            width: 280px; /* Slightly wider for new controls */
+            max-height: calc(100vh - 65px);
+            overflow-y: auto;
+            z-index: 9999; /* Ensure on top */
+            
+            transition: opacity 0.2s, visibility 0.2s, transform 0.2s;
+            transform-origin: top left;
+        }
+
+        #ui-panel-A {
+            left: 10px;
+        }
+
+        #ui-panel-B {
+            left: calc(50% + 10px); /* Position on the right half */
+        }
+
+        .ui-panel.hidden {
+            opacity: 0;
+            visibility: hidden;
+            transform: scale(0.95);
+            pointer-events: none;
+        }
+
+        /* Header with Close Button */
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            border-bottom: 2px solid #fbbf24;
+            padding-bottom: 4px;
+        }
+
+        .panel-header h2 { 
+            font-size: 14px; 
+            margin: 0; 
+            color: #333; 
+            border: none;
+            padding: 0;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: #666;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 4px;
+            font-weight: bold;
+        }
+        .close-btn:hover {
+            color: #dc2626;
+        }
+
+        .info-panel {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 5px 8px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            font-family: monospace;
+            font-size: 10px;
+            pointer-events: none;
+        }
+
+        .control-group { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dotted #eee; }
+        .control-group:last-child { border-bottom: none; }
+        label { display: block; font-size: 10px; margin-bottom: 1px; color: #555; font-weight: bold; }
+        input[type="range"] { width: 100%; cursor: pointer; height: 4px; }
+        select { width: 100%; font-size: 11px; padding: 2px; }
+        
+        button.global-btn {
+            padding: 6px 16px;
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        button.global-btn:hover { background-color: #1d4ed8; }
+        button.global-btn.stop { background-color: #dc2626; }
+        
+        .cell-label {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            pointer-events: none;
+        }
+        
+        .formula-display {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 4px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 9px;
+            color: #475569;
+            margin-bottom: 8px;
+            text-align: center;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+<div id="global-controls">
+    <!-- Path Selection Added Here -->
+    <div class="control-item">
+        <label for="globalPathSelect" style="margin-right:5px; font-size:12px; font-weight:bold;">走行経路:</label>
+        <select id="globalPathSelect" class="global-select">
+            <option value="straight">直線</option>
+            <option value="random" selected>緩やかランダム</option>
+        </select>
+    </div>
+
+    <button id="globalToggleBtn" class="global-btn">シミュレーション開始 (全画面)</button>
+    <div class="gear-switch">
+        <button class="gear-btn active" id="btnGearD">前進 (D)</button>
+        <button class="gear-btn" id="btnGearR">後進 (R)</button>
+    </div>
+    <button id="globalResetBtn" class="global-btn" style="background-color: #555;">一括リセット (経路再生成)</button>
+</div>
+
+<!-- Setting Panels (Floating on top) -->
+<!-- Settings Panel A -->
+<div class="ui-panel" id="ui-panel-A">
+    <div class="panel-header">
+        <h2>制御パラメータ A</h2>
+        <button class="close-btn" id="btnCloseA" title="閉じる">×</button>
+    </div>
+    <div class="formula-display">
+        基本: X = ±Θ * (a*|V| + b)<br>
+        追加: + c * (Ref - r)
+    </div>
+    
+    <div class="control-group">
+        <label>a (速度ゲイン): <span id="val_A_a">0.0</span></label>
+        <input type="range" id="inp_A_a" min="-0.2" max="2.0" step="0.01" value="0.0">
+    </div>
+    <div class="control-group">
+        <label>b (基本ゲイン): <span id="val_A_b">1.0</span></label>
+        <input type="range" id="inp_A_b" min="0.1" max="5.0" step="0.1" value="1.0">
+    </div>
+    
+    <div class="control-group" style="background: #eff6ff; padding: 4px; border-radius: 4px;">
+        <label style="color:#1d4ed8;">c (曲率フィードフォワード): <span id="val_A_c">0.0</span></label>
+        <input type="range" id="inp_A_c" min="-2.0" max="2.0" step="0.05" value="0.0">
+        <label style="margin-top:4px;">参照点 (Ref):</label>
+        <select id="inp_A_ff_type">
+            <option value="lookahead">前方注視点 (R1)</option>
+            <option value="closest">直近点 (R2)</option>
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label>目標速度 |V|: <span id="val_A_speed">10</span> km/h</label>
+        <input type="range" id="inp_A_speed" min="0" max="40" step="1" value="10">
+    </div>
+    <div class="control-group">
+        <label>前方注視時間: <span id="val_A_look">2.5</span> s</label>
+        <input type="range" id="inp_A_look" min="0.1" max="5.0" step="0.1" value="2.5">
+    </div>
+    <div class="control-group">
+        <label>操舵応答速度: <span id="val_A_rate">18.9</span> °/s</label>
+        <input type="range" id="inp_A_rate" min="1" max="60" step="0.1" value="18.9">
+    </div>
+    <div class="control-group">
+        <label>初期オフセット: <span id="val_A_offset">10</span> m</label>
+        <input type="range" id="inp_A_offset" min="-20" max="20" step="1" value="10">
+    </div>
+    <div class="control-group">
+        <label>初期方位角: <span id="val_A_heading">0</span>°</label>
+        <input type="range" id="inp_A_heading" min="-90" max="90" step="1" value="0">
+    </div>
+    <div class="control-group">
+        <label>ズーム: <span id="val_A_zoom">3.0</span></label>
+        <input type="range" id="inp_A_zoom" min="1" max="10" step="0.5" value="3.0">
+    </div>
+</div>
+
+<!-- Settings Panel B -->
+<div class="ui-panel" id="ui-panel-B">
+    <div class="panel-header">
+        <h2>制御パラメータ B</h2>
+        <button class="close-btn" id="btnCloseB" title="閉じる">×</button>
+    </div>
+    <div class="formula-display">
+        基本: X = ±Θ * (a*|V| + b)<br>
+        追加: + c * (Ref - r)
+    </div>
+
+    <div class="control-group">
+        <label>a (速度ゲイン): <span id="val_B_a">0.5</span></label>
+        <input type="range" id="inp_B_a" min="-0.2" max="2.0" step="0.01" value="0.5">
+    </div>
+    <div class="control-group">
+        <label>b (基本ゲイン): <span id="val_B_b">1.5</span></label>
+        <input type="range" id="inp_B_b" min="0.1" max="5.0" step="0.1" value="1.5">
+    </div>
+
+    <div class="control-group" style="background: #eff6ff; padding: 4px; border-radius: 4px;">
+        <label style="color:#1d4ed8;">c (曲率フィードフォワード): <span id="val_B_c">0.5</span></label>
+        <input type="range" id="inp_B_c" min="-2.0" max="2.0" step="0.05" value="0.5">
+        <label style="margin-top:4px;">参照点 (Ref):</label>
+        <select id="inp_B_ff_type">
+            <option value="lookahead">前方注視点 (R1)</option>
+            <option value="closest">直近点 (R2)</option>
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label>目標速度 |V|: <span id="val_B_speed">30</span> km/h</label>
+        <input type="range" id="inp_B_speed" min="0" max="40" step="1" value="30">
+    </div>
+    <div class="control-group">
+        <label>前方注視時間: <span id="val_B_look">0.5</span> s</label>
+        <input type="range" id="inp_B_look" min="0.1" max="5.0" step="0.1" value="0.5">
+    </div>
+    <div class="control-group">
+        <label>操舵応答速度: <span id="val_B_rate">18.9</span> °/s</label>
+        <input type="range" id="inp_B_rate" min="1" max="60" step="0.1" value="18.9">
+    </div>
+    <div class="control-group">
+        <label>初期オフセット: <span id="val_B_offset">10</span> m</label>
+        <input type="range" id="inp_B_offset" min="-20" max="20" step="1" value="10">
+    </div>
+    <div class="control-group">
+        <label>初期方位角: <span id="val_B_heading">0</span>°</label>
+        <input type="range" id="inp_B_heading" min="-90" max="90" step="1" value="0">
+    </div>
+    <div class="control-group">
+        <label>ズーム: <span id="val_B_zoom">3.0</span></label>
+        <input type="range" id="inp_B_zoom" min="1" max="10" step="0.5" value="3.0">
+    </div>
+</div>
+
+<div id="simulation-grid">
+    <!-- Row 1: Split Pane Left/Right -->
+    
+    <!-- Cell A -->
+    <div class="sim-cell" id="cell_A">
+        <canvas id="canvas_A"></canvas>
+        <div class="cell-label">シミュレーション A</div>
+        
+        <!-- Toggle Button A -->
+        <button class="panel-toggle-btn" id="btnTogglePanelA">
+            <span>⚙️ 設定 A</span>
+        </button>
+        <div class="info-panel" id="info_A">Wait...</div>
+    </div>
+
+    <!-- Cell B -->
+    <div class="sim-cell" id="cell_B">
+        <canvas id="canvas_B"></canvas>
+        <div class="cell-label">シミュレーション B</div>
+        
+        <!-- Toggle Button B -->
+        <button class="panel-toggle-btn" id="btnTogglePanelB">
+            <span>⚙️ 設定 B</span>
+        </button>
+        <div class="info-panel" id="info_B">Wait...</div>
+    </div>
+</div>
+
+<script>
+/**
+ * Articulated Dump Truck Simulator
+ * Control: Feedback + Feedforward (Curvature based)
+ */
+
+// Define global variables first to avoid ReferenceError
+let simA, simB;
+let groupA = [], groupB = [];
+let currentGear = 'D';
+let currentPathType = 'random';
+let sharedRandomPath = [];
+
+// --- Dimension Data (m) ---
+const SPEC = {
+    pin_to_front_bumper: 3.904,
+    pin_to_front_axle: 1.183,
+    pin_to_rear_axle_1: -2.626,
+    pin_to_rear_axle_2: -4.336,
+    pin_to_rear_end: -6.019,
+    width: 2.820,
+    tread_width: 2.218,
+    tire_width: 0.785,
+    tire_diameter: 1.600,
+    max_steer_deg: 45
+};
+
+const SIM_CONFIG = {
+    Lf: SPEC.pin_to_front_axle,
+    Lr: Math.abs((SPEC.pin_to_rear_axle_1 + SPEC.pin_to_rear_axle_2) / 2),
+    maxSteer: SPEC.max_steer_deg * Math.PI / 180,
+    dt: 1/60,
+    pin_to_reverse_control_point: -6.019 + 1.68
+};
+
+// --- Path Generation ---
+
+function generateStraightPath() {
+    const path = [];
+    for (let y = 100; y > -600; y -= 0.5) {
+        path.push({x: 0, y: y});
+    }
+    return path;
+}
+
+function generateRandomPath() {
+    const path = [];
+    let y = 100;
+    
+    const transitionY = 90;
+    while(y > transitionY) {
+        path.push({x: 0, y: y});
+        y -= 0.5;
+    }
+    
+    const phase1 = Math.random() * Math.PI * 2;
+    const phase2 = Math.random() * Math.PI * 2;
+    const amp1 = 20 + Math.random() * 15; 
+    const amp2 = 10 + Math.random() * 10;
+    const freq1 = 0.02; 
+    const freq2 = 0.035;
+    const rampLength = 30.0; 
+
+    while(y > -600) {
+        const curveDist = transitionY - y; 
+        let ramp = curveDist / rampLength;
+        if (ramp > 1.0) ramp = 1.0;
+        const smoothRamp = ramp * ramp * (3 - 2 * ramp);
+
+        const rawWave = 
+            amp1 * Math.sin(curveDist * freq1 + phase1) + 
+            amp2 * Math.sin(curveDist * freq2 + phase2);
+            
+        const offset = 
+            amp1 * Math.sin(phase1) + 
+            amp2 * Math.sin(phase2);
+            
+        const currentX = smoothRamp * (rawWave - offset);
+             
+        path.push({x: currentX, y: y});
+        y -= 0.5;
+    }
+    return path;
+}
+
+const straightPathData = generateStraightPath();
+sharedRandomPath = generateRandomPath(); // Init global random path
+
+
+// --- Simulator Class ---
+
+class Simulator {
+    constructor(canvasId, infoId, pathData) {
+        this.canvasId = canvasId;
+        this.infoId = infoId;
+        this.canvas = document.getElementById(canvasId);
+        
+        // Context will be set in init if canvas is not null
+        this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
+        this.infoEl = document.getElementById(infoId);
+        
+        this.pathType = 'random'; // Default
+        this.path = pathData; // Use passed path data initially
+        
+        this.state = {
+            rx: 0, ry: 0, rHeading: -Math.PI / 2,
+            articulation: 0,
+            velocity: 0,
+            
+            // Params
+            targetVelocityAbs: 10 / 3.6,
+            gainA: 0.0,
+            gainB: 1.0,
+            lookaheadTime: 2.5,
+            steerRateDeg: 18.9,
+            initialOffset: 10,
+            initialHeadingDeg: 0, // Initial Heading Deviation
+            pixelsPerMeter: 3.0,
+            gear: 'D', 
+            
+            // New FF Params
+            gainC: 0.0,
+            ffType: 'lookahead', // 'lookahead' or 'closest'
+            
+            currentLookahead: 0,
+            running: false,
+            targetIndex: 0,
+            
+            // Debug
+            lastTheta: 0,
+            lastCurvatureRef: 0, 
+            lastFF: 0 
+        };
+        
+        // Initial setup only if canvas exists
+        if (this.canvas) {
+            this.reset();
+        }
+    }
+
+    setPathType(type) {
+        this.pathType = type;
+        this.updatePathData();
+        this.reset();
+    }
+    
+    updatePathData() {
+        if (this.pathType === 'straight') {
+            this.path = straightPathData;
+        } else {
+            this.path = sharedRandomPath;
+        }
+    }
+
+    setGear(gear) {
+        this.state.gear = gear;
+        if (!this.state.running) this.reset();
+    }
+
+    setParams(params) {
+        // Path type removed from here as it is global now
+        if(params.gainA !== undefined) this.state.gainA = params.gainA;
+        if(params.gainB !== undefined) this.state.gainB = params.gainB;
+        if(params.gainC !== undefined) this.state.gainC = params.gainC;
+        if(params.ffType !== undefined) this.state.ffType = params.ffType;
+        if(params.velocity !== undefined) this.state.targetVelocityAbs = params.velocity / 3.6;
+        if(params.lookahead !== undefined) this.state.lookaheadTime = params.lookahead;
+        if(params.rate !== undefined) this.state.steerRateDeg = params.rate;
+        if(params.offset !== undefined) {
+            const oldOffset = this.state.initialOffset;
+            this.state.initialOffset = params.offset;
+            if(!this.state.running && oldOffset !== params.offset) this.reset();
+        }
+        if(params.heading !== undefined) {
+            const oldHeading = this.state.initialHeadingDeg;
+            this.state.initialHeadingDeg = params.heading;
+            if(!this.state.running && oldHeading !== params.heading) this.reset();
+        }
+        if(params.zoom !== undefined) this.state.pixelsPerMeter = params.zoom;
+    }
+
+    reset() {
+        if (!this.canvas) return;
+        this.state.running = false;
+        this.state.velocity = 0;
+        this.state.articulation = 0;
+        
+        // Initial Heading Calculation
+        // Base is -PI/2 (Up). Add user deviation (deg -> rad).
+        const baseHeading = -Math.PI / 2;
+        const deviationRad = this.state.initialHeadingDeg * Math.PI / 180;
+        this.state.rHeading = baseHeading + deviationRad;
+        
+        this.state.trace = []; // Clear trace on reset
+        
+        if (this.path.length === 0) return;
+
+        let startPoint;
+        if (this.state.gear === 'D') {
+            startPoint = this.path[0];
+            this.state.targetIndex = 0;
+        } else {
+            startPoint = this.path[this.path.length - 1];
+            this.state.targetIndex = this.path.length - 1;
+        }
+        
+        const desiredX = startPoint.x + this.state.initialOffset;
+        const desiredY = startPoint.y;
+        const heading = this.state.rHeading;
+        
+        if (this.state.gear === 'D') {
+            this.state.rx = desiredX - (SIM_CONFIG.Lf + SIM_CONFIG.Lr) * Math.cos(heading);
+            this.state.ry = desiredY - (SIM_CONFIG.Lf + SIM_CONFIG.Lr) * Math.sin(heading);
+        } else {
+            const distFromBogie = SIM_CONFIG.Lr + SIM_CONFIG.pin_to_reverse_control_point;
+            this.state.rx = desiredX - distFromBogie * Math.cos(heading);
+            this.state.ry = desiredY - distFromBogie * Math.sin(heading);
+        }
+        
+        this.state.currentLookahead = 0;
+        
+        this.draw();
+        this.updateInfo();
+    }
+
+    getFrontState() {
+        const s = this.state;
+        const hx = s.rx + SIM_CONFIG.Lr * Math.cos(s.rHeading);
+        const hy = s.ry + SIM_CONFIG.Lr * Math.sin(s.rHeading);
+        const fHeading = s.rHeading + s.articulation;
+        const fx = hx + SIM_CONFIG.Lf * Math.cos(fHeading);
+        const fy = hy + SIM_CONFIG.Lf * Math.sin(fHeading);
+        return { x: fx, y: fy, heading: fHeading };
+    }
+    
+    getReverseControlState() {
+        const s = this.state;
+        const hx = s.rx + SIM_CONFIG.Lr * Math.cos(s.rHeading);
+        const hy = s.ry + SIM_CONFIG.Lr * Math.sin(s.rHeading);
+        const dist = SIM_CONFIG.pin_to_reverse_control_point; 
+        const cx = hx + dist * Math.cos(s.rHeading);
+        const cy = hy + dist * Math.sin(s.rHeading);
+        return { x: cx, y: cy, heading: s.rHeading };
+    }
+
+    getRefArticulation(idx) {
+        if (idx < 1 || idx >= this.path.length - 1) return 0;
+        
+        const p1 = this.path[idx-1];
+        const p2 = this.path[idx];
+        const p3 = this.path[idx+1];
+        
+        const v1x = p2.x - p1.x; const v1y = p2.y - p1.y;
+        const v2x = p3.x - p2.x; const v2y = p3.y - p2.y;
+        
+        const len1 = Math.sqrt(v1x*v1x + v1y*v1y);
+        const len2 = Math.sqrt(v2x*v2x + v2y*v2y);
+        
+        if (len1 < 0.01 || len2 < 0.01) return 0;
+        
+        const ang1 = Math.atan2(v1y, v1x);
+        const ang2 = Math.atan2(v2y, v2x);
+        
+        let dAng = ang2 - ang1;
+        while (dAng <= -Math.PI) dAng += 2*Math.PI;
+        while (dAng > Math.PI) dAng -= 2*Math.PI;
+        
+        const ds = (len1 + len2) / 2;
+        const k = dAng / ds;
+        
+        const L = SIM_CONFIG.Lf + SIM_CONFIG.Lr;
+        let gammaRef = Math.atan(k * L);
+        
+        if (this.state.gear === 'R') {
+            gammaRef = -gammaRef;
+        }
+        
+        return gammaRef;
+    }
+
+    update() {
+        if (!this.state.running) return;
+        const s = this.state;
+        const f = this.getFrontState();
+        const rCP = this.getReverseControlState();
+
+        // 0. Physics
+        const targetV = (s.gear === 'D') ? s.targetVelocityAbs : -s.targetVelocityAbs;
+        if (s.velocity < targetV) s.velocity += 1.0 * SIM_CONFIG.dt;
+        else if (s.velocity > targetV) s.velocity -= 1.0 * SIM_CONFIG.dt;
+
+        // 1. Target Selection
+        const minLookahead = 3.0; 
+        s.currentLookahead = Math.max(minLookahead, Math.abs(s.velocity) * s.lookaheadTime);
+
+        // Control Point
+        const cpX = (s.gear === 'D') ? f.x : rCP.x;
+        const cpY = (s.gear === 'D') ? f.y : rCP.y;
+        
+        // Record trace (every frame for smooth lines)
+        s.trace.push({x: cpX, y: cpY});
+
+        // Closest Point Search
+        let closestDist = Infinity;
+        let closestIdx = s.targetIndex;
+        const range = 100;
+        const searchStart = Math.max(0, s.targetIndex - range);
+        const searchEnd = Math.min(this.path.length, s.targetIndex + range);
+        
+        for (let i = searchStart; i < searchEnd; i++) {
+            const dx = this.path[i].x - cpX;
+            const dy = this.path[i].y - cpY;
+            const d = Math.sqrt(dx*dx + dy*dy);
+            if (d < closestDist) { closestDist = d; closestIdx = i; }
+        }
+        s.targetIndex = closestIdx;
+
+        // Lookahead Point Search
+        let targetIdx = closestIdx;
+        let distAccum = 0;
+        
+        if (s.gear === 'D') {
+            while (distAccum < s.currentLookahead && targetIdx < this.path.length - 1) {
+                distAccum += Math.sqrt(Math.pow(this.path[targetIdx+1].x - this.path[targetIdx].x, 2) + Math.pow(this.path[targetIdx+1].y - this.path[targetIdx].y, 2));
+                targetIdx++;
+            }
+        } else {
+            while (distAccum < s.currentLookahead && targetIdx > 0) {
+                distAccum += Math.sqrt(Math.pow(this.path[targetIdx-1].x - this.path[targetIdx].x, 2) + Math.pow(this.path[targetIdx-1].y - this.path[targetIdx].y, 2));
+                targetIdx--;
+            }
+        }
+        const target = this.path[targetIdx];
+
+        // 2. Control Logic
+        const dx = target.x - cpX;
+        const dy = target.y - cpY;
+        
+        // Reference Heading
+        const refHeading = (s.gear === 'D') ? f.heading : (s.rHeading + Math.PI);
+        
+        const localX = dx * Math.cos(-refHeading) - dy * Math.sin(-refHeading);
+        const localY = dx * Math.sin(-refHeading) + dy * Math.cos(-refHeading);
+        
+        // Feedback Term (Theta)
+        const theta = Math.atan2(localY, localX);
+        s.lastTheta = theta;
+
+        const V_abs = Math.abs(s.velocity);
+        
+        let desiredArtic = theta * (s.gainA * V_abs + s.gainB);
+        if (s.gear === 'R') desiredArtic *= -1; 
+        
+        // Feedforward Term
+        const refIdx = (s.ffType === 'lookahead') ? targetIdx : closestIdx;
+        const rRef = this.getRefArticulation(refIdx);
+        s.lastCurvatureRef = rRef;
+        
+        const ffTerm = s.gainC * (rRef - s.articulation);
+        s.lastFF = ffTerm;
+        
+        desiredArtic += ffTerm;
+        
+        // Limits & Rate
+        desiredArtic = Math.max(-SIM_CONFIG.maxSteer, Math.min(SIM_CONFIG.maxSteer, desiredArtic));
+        
+        const steerRatePerStep = (s.steerRateDeg * Math.PI / 180) * SIM_CONFIG.dt;
+        if (desiredArtic > s.articulation) s.articulation = Math.min(desiredArtic, s.articulation + steerRatePerStep);
+        else s.articulation = Math.max(desiredArtic, s.articulation - steerRatePerStep);
+
+        // 3. Kinematics
+        const v_front = s.velocity;
+        const gamma = s.articulation;
+        const Lf = SIM_CONFIG.Lf;
+        const Lr = SIM_CONFIG.Lr;
+        
+        const v_rear = v_front * Math.cos(gamma); 
+        const omega_r = (v_front * Math.sin(gamma)) / (Lf * Math.cos(gamma) + Lr);
+        
+        s.rx += v_rear * Math.cos(s.rHeading) * SIM_CONFIG.dt;
+        s.ry += v_rear * Math.sin(s.rHeading) * SIM_CONFIG.dt;
+        s.rHeading += omega_r * SIM_CONFIG.dt;
+
+        // End condition
+        if (s.gear === 'D') {
+            if (targetIdx >= this.path.length - 1 && closestDist < 2.0) { s.velocity = 0; s.running = false; }
+        } else {
+            if (targetIdx <= 0 && closestDist < 2.0) { s.velocity = 0; s.running = false; }
+        }
+    }
+
+    draw() {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        const s = this.state;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        const scale = s.pixelsPerMeter;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        const camOffsetX = w / 2;
+        const camOffsetY = h * 0.75; 
+        const worldShiftX = camOffsetX - s.rx * scale;
+        const worldShiftY = camOffsetY - s.ry * scale;
+
+        this.drawGrid(worldShiftX, worldShiftY, scale);
+
+        // Path
+        ctx.save();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (this.path.length > 0) {
+            const startX = this.path[0].x * scale + worldShiftX;
+            const startY = this.path[0].y * scale + worldShiftY;
+            ctx.moveTo(startX, startY);
+            for(let i=1; i<this.path.length; i+=2) { 
+                const p = this.path[i];
+                ctx.lineTo(p.x * scale + worldShiftX, p.y * scale + worldShiftY);
+            }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Trace Plot (Vehicle Path)
+        if (s.trace.length > 1) {
+            ctx.save();
+            ctx.strokeStyle = '#06b6d4'; // Cyan color
+            ctx.lineWidth = 2;
+            ctx.globalAlpha = 0.8;
+            ctx.beginPath();
+            const startX = s.trace[0].x * scale + worldShiftX;
+            const startY = s.trace[0].y * scale + worldShiftY;
+            ctx.moveTo(startX, startY);
+            for (let i = 1; i < s.trace.length; i++) {
+                const px = s.trace[i].x * scale + worldShiftX;
+                const py = s.trace[i].y * scale + worldShiftY;
+                ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Target Viz
+        if (this.state.running) {
+            let vizTarget = this.path[s.targetIndex];
+            let dAcc = 0;
+            let i = s.targetIndex;
+            if (s.gear === 'D') {
+                for(; i<this.path.length-1; i++) {
+                    if(dAcc >= s.currentLookahead) { vizTarget = this.path[i]; break; }
+                    const p1 = this.path[i]; const p2 = this.path[i+1];
+                    dAcc += Math.sqrt(Math.pow(p2.x-p1.x,2) + Math.pow(p2.y-p1.y,2));
+                }
+            } else {
+                for(; i>0; i--) {
+                    if(dAcc >= s.currentLookahead) { vizTarget = this.path[i]; break; }
+                    const p1 = this.path[i]; const p2 = this.path[i-1];
+                    dAcc += Math.sqrt(Math.pow(p2.x-p1.x,2) + Math.pow(p2.y-p1.y,2));
+                }
+            }
+
+            if (vizTarget) {
+                const tx = vizTarget.x * scale + worldShiftX;
+                const ty = vizTarget.y * scale + worldShiftY;
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(tx, ty, 0.5 * scale, 0, Math.PI * 2);
+                ctx.fill();
+                
+                const f = this.getFrontState();
+                const rCP = this.getReverseControlState();
+                const cx = (s.gear === 'D') ? f.x : rCP.x;
+                const cy = (s.gear === 'D') ? f.y : rCP.y;
+                const cpx = cx * scale + worldShiftX;
+                const cpy = cy * scale + worldShiftY;
+
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                ctx.arc(cpx, cpy, 0.4 * scale, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3,3]);
+                ctx.beginPath();
+                ctx.moveTo(cpx, cpy);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        this.drawVehicle(worldShiftX, worldShiftY, scale);
+    }
+
+    drawGrid(offsetX, offsetY, scale) {
+        const ctx = this.ctx;
+        ctx.save();
+        const gridSize = 10 * scale;
+        ctx.strokeStyle = '#f0f0f0';
+        ctx.lineWidth = 1;
+        const startX = (offsetX % gridSize) - gridSize;
+        const startY = (offsetY % gridSize) - gridSize;
+        ctx.beginPath();
+        for (let x = startX; x < this.canvas.width; x += gridSize) {
+            ctx.moveTo(x, 0); ctx.lineTo(x, this.canvas.height);
+        }
+        for (let y = startY; y < this.canvas.height; y += gridSize) {
+            ctx.moveTo(0, y); ctx.lineTo(this.canvas.width, y);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = '#ddd'; ctx.lineWidth = 2; ctx.beginPath();
+        ctx.moveTo(offsetX, 0); ctx.lineTo(offsetX, this.canvas.height);
+        ctx.moveTo(0, offsetY); ctx.lineTo(this.canvas.width, offsetY);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    drawVehicle(offsetX, offsetY, scale) {
+        const ctx = this.ctx;
+        const s = this.state;
+        const width = SPEC.width;
+        const tireD = SPEC.tire_diameter;
+        const tireW = SPEC.tire_width;
+        const tread = SPEC.tread_width;
+
+        ctx.save();
+        ctx.translate(s.rx * scale + offsetX, s.ry * scale + offsetY);
+        ctx.scale(scale, scale);
+        ctx.save();
+        ctx.rotate(s.rHeading);
+        ctx.save();
+        ctx.translate(SIM_CONFIG.Lr, 0); 
+
+        // Rear Body
+        ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#333'; ctx.lineWidth = 0.05;
+        ctx.beginPath();
+        ctx.moveTo(0, -width/2); ctx.lineTo(0, width/2);
+        ctx.lineTo(SPEC.pin_to_rear_end, width/2); ctx.lineTo(SPEC.pin_to_rear_end, -width/2);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // Rear Tires
+        ctx.fillStyle = '#1f2937';
+        [SPEC.pin_to_rear_axle_1, SPEC.pin_to_rear_axle_2].forEach(ax => {
+            ctx.fillRect(ax - tireD/2, tread/2 - tireW/2, tireD, tireW);
+            ctx.fillRect(ax - tireD/2, -tread/2 - tireW/2, tireD, tireW);
+        });
+
+        // Pin
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, Math.PI*2); ctx.fill();
+
+        // Front Unit
+        ctx.rotate(s.articulation);
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(0, -width/2*0.5); ctx.lineTo(0, width/2*0.5);
+        ctx.lineTo(SPEC.pin_to_front_bumper, width/2*0.9);
+        ctx.lineTo(SPEC.pin_to_front_bumper, -width/2*0.9);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#e5e7eb';
+        ctx.beginPath();
+        ctx.rect(SPEC.pin_to_front_axle - 1.0, -width/2*0.8, 1.8, width/2);
+        ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(SPEC.pin_to_front_axle - tireD/2, tread/2 - tireW/2, tireD, tireW);
+        ctx.fillRect(SPEC.pin_to_front_axle - tireD/2, -tread/2 - tireW/2, tireD, tireW);
+
+        ctx.restore(); ctx.restore(); ctx.restore();
+    }
+
+    updateInfo() {
+        if (!this.infoEl) return;
+        const f = this.getFrontState();
+        const rCP = this.getReverseControlState();
+        
+        const degArt = (this.state.articulation * 180 / Math.PI).toFixed(1);
+        const refDeg = (this.state.lastCurvatureRef * 180 / Math.PI).toFixed(1);
+        
+        let error = 0;
+        const controlX = (this.state.gear === 'D') ? f.x : rCP.x;
+        const controlY = (this.state.gear === 'D') ? f.y : rCP.y;
+        
+        if (this.pathType === 'straight') {
+            error = Math.abs(controlX).toFixed(2);
+        } else {
+            const p = this.path[this.state.targetIndex];
+            const dx = controlX - p.x; const dy = controlY - p.y;
+            error = Math.sqrt(dx*dx + dy*dy).toFixed(2); 
+        }
+        
+        this.infoEl.innerHTML = `
+            ${this.state.gear} Err:${error}m Ref:${refDeg}° Cur:${degArt}°
+        `;
+    }
+}
+
+// Helpers
+function togglePanel(panelId) {
+    const panel = document.getElementById(panelId);
+    if (panel) panel.classList.toggle('hidden');
+}
+
+function setGlobalGear(gear) {
+    currentGear = gear;
+    const btnD = document.getElementById('btnGearD');
+    const btnR = document.getElementById('btnGearR');
+    if (btnD) btnD.classList.toggle('active', gear === 'D');
+    if (btnR) btnR.classList.toggle('active', gear === 'R');
+    
+    if (simA && simB) {
+        [simA, simB].forEach(sim => {
+            if(sim) sim.setGear(gear);
+        });
+    }
+}
+
+function setGlobalPathType(type) {
+    currentPathType = type;
+    if (type === 'random') {
+        if (sharedRandomPath.length === 0) sharedRandomPath = generateRandomPath();
+    }
+    if (simA && simB) {
+        [simA, simB].forEach(sim => {
+            if(sim) sim.setPathType(type);
+        });
+    }
+}
+
+function applyUI(sim, prefix) {
+    const params = {
+        gainA: parseFloat(document.getElementById(`inp_${prefix}_a`).value),
+        gainB: parseFloat(document.getElementById(`inp_${prefix}_b`).value),
+        gainC: parseFloat(document.getElementById(`inp_${prefix}_c`).value),
+        ffType: document.getElementById(`inp_${prefix}_ff_type`).value,
+        velocity: parseInt(document.getElementById(`inp_${prefix}_speed`).value),
+        lookahead: parseFloat(document.getElementById(`inp_${prefix}_look`).value),
+        rate: parseFloat(document.getElementById(`inp_${prefix}_rate`).value),
+        offset: parseInt(document.getElementById(`inp_${prefix}_offset`).value),
+        heading: parseInt(document.getElementById(`inp_${prefix}_heading`).value),
+        zoom: parseFloat(document.getElementById(`inp_${prefix}_zoom`).value),
+    };
+    sim.setParams(params);
+    
+    document.getElementById(`val_${prefix}_a`).textContent = params.gainA.toFixed(2);
+    document.getElementById(`val_${prefix}_b`).textContent = params.gainB.toFixed(1);
+    document.getElementById(`val_${prefix}_c`).textContent = params.gainC.toFixed(2);
+    document.getElementById(`val_${prefix}_speed`).textContent = params.velocity;
+    document.getElementById(`val_${prefix}_look`).textContent = params.lookahead.toFixed(1);
+    document.getElementById(`val_${prefix}_rate`).textContent = params.rate.toFixed(1);
+    document.getElementById(`val_${prefix}_offset`).textContent = params.offset;
+    document.getElementById(`val_${prefix}_heading`).textContent = params.heading;
+    document.getElementById(`val_${prefix}_zoom`).textContent = params.zoom.toFixed(1);
+}
+
+function bindEvents(prefix, group) {
+    ['a', 'b', 'c', 'ff_type', 'look', 'rate', 'zoom'].forEach(key => {
+        const el = document.getElementById(`inp_${prefix}_${key}`);
+        if(el) {
+            const eventType = (key === 'ff_type') ? 'change' : 'input';
+            el.addEventListener(eventType, () => applyUI(group, prefix));
+        }
+    });
+    
+    const speedEl = document.getElementById(`inp_${prefix}_speed`);
+    if(speedEl) speedEl.addEventListener('input', () => applyUI(group, prefix));
+    
+    const offsetEl = document.getElementById(`inp_${prefix}_offset`);
+    if(offsetEl) offsetEl.addEventListener('input', () => applyUI(group, prefix));
+    
+    const headingEl = document.getElementById(`inp_${prefix}_heading`);
+    if(headingEl) headingEl.addEventListener('input', () => applyUI(group, prefix));
+}
+
+function setupGlobalControls() {
+    const btnToggle = document.getElementById('globalToggleBtn');
+    const btnReset = document.getElementById('globalResetBtn');
+
+    btnToggle.addEventListener('click', () => {
+        if (!simA) return;
+        const running = !simA.state.running;
+        [simA, simB].forEach(sim => sim.state.running = running);
+        
+        btnToggle.textContent = running ? "一時停止" : "シミュレーション開始 (全画面)";
+        if(running) btnToggle.classList.add('stop');
+        else btnToggle.classList.remove('stop');
+    });
+
+    btnReset.addEventListener('click', () => {
+        if (!simA) return;
+        sharedRandomPath = generateRandomPath();
+        
+        if(simA.pathType === 'random') simA.updatePathData();
+        if(simB.pathType === 'random') simB.updatePathData();
+        
+        [simA, simB].forEach(sim => sim.reset());
+        
+        btnToggle.textContent = "シミュレーション開始 (全画面)";
+        btnToggle.classList.remove('stop');
+    });
+}
+
+function resize() {
+    const container = document.getElementById('simulation-grid');
+    if (!container || !simA) return;
+    const w = container.clientWidth / 2;
+    const h = container.clientHeight;
+    
+    [simA, simB].forEach(sim => {
+        if (sim && sim.canvas) {
+            sim.canvas.width = w;
+            sim.canvas.height = h;
+            if(!sim.state.running) sim.draw();
+        }
+    });
+}
+
+// Window Load Initialization
+window.addEventListener('load', () => {
+    simA = new Simulator('canvas_A', 'info_A', sharedRandomPath);
+    simB = new Simulator('canvas_B', 'info_B', sharedRandomPath);
+
+    groupA = [simA];
+    groupB = [simB];
+
+    bindEvents('A', simA);
+    bindEvents('B', simB);
+
+    applyUI(simA, 'A');
+    applyUI(simB, 'B');
+    
+    document.getElementById('globalPathSelect').addEventListener('change', (e) => setGlobalPathType(e.target.value));
+    document.getElementById('btnGearD').addEventListener('click', () => setGlobalGear('D'));
+    document.getElementById('btnGearR').addEventListener('click', () => setGlobalGear('R'));
+    
+    document.getElementById('btnTogglePanelA').addEventListener('click', () => togglePanel('ui-panel-A'));
+    document.getElementById('btnTogglePanelB').addEventListener('click', () => togglePanel('ui-panel-B'));
+    
+    document.getElementById('btnCloseA').addEventListener('click', () => togglePanel('ui-panel-A'));
+    document.getElementById('btnCloseB').addEventListener('click', () => togglePanel('ui-panel-B'));
+    
+    setupGlobalControls();
+
+    resize();
+    loop();
+});
+
+window.addEventListener('resize', resize);
+
+function loop() {
+    if (simA && simB) {
+        simA.update(); simA.draw(); simA.updateInfo();
+        simB.update(); simB.draw(); simB.updateInfo();
+    }
+    requestAnimationFrame(loop);
+}
+</script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("service-worker.js");
+  });
+}
+</script>
+
+</body>
+</html>
